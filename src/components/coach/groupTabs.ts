@@ -4,7 +4,7 @@ import type { TabItem } from './ui'
 
 export function groupTabs(groupId: number): TabItem[] {
   return [
-    { key: 'treningi', label: 'Treningi', href: `/coach/groups/${groupId}` },
+    { key: 'treningi', label: 'Dziennik', href: `/coach/groups/${groupId}` },
     { key: 'plan', label: 'Plan', href: `/coach/groups/${groupId}/plan` },
     { key: 'periodyzacja', label: 'Periodyzacja', href: `/coach/groups/${groupId}/periodization` },
     { key: 'kalendarz', label: 'Kalendarz', href: `/coach/groups/${groupId}/calendar` },
