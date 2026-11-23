@@ -22,6 +22,8 @@ interface Props {
   defaultDate: string
   defaultType?: EventType
   groups: CalGroup[]
+  // nowe wydarzenie z kalendarza drużyny — od razu przypisane do tej grupy
+  defaultGroupIds?: number[]
   onClose: () => void
   onSaved: (ev: CalEvent) => void
   onDeleted: (id: number) => void
@@ -36,7 +38,7 @@ const TITLE_PLACEHOLDER: Record<EventType, string> = {
   other: 'np. Zebranie z rodzicami',
 }
 
-export default function EventModal({ event, defaultDate, defaultType, groups, onClose, onSaved, onDeleted }: Props) {
+export default function EventModal({ event, defaultDate, defaultType, groups, defaultGroupIds, onClose, onSaved, onDeleted }: Props) {
   const isEdit = !!event
   const [type, setType] = useState<EventType>(event?.event_type || defaultType || 'competition')
   const [title, setTitle] = useState(event?.title || '')
@@ -47,7 +49,7 @@ export default function EventModal({ event, defaultDate, defaultType, groups, on
   const [location, setLocation] = useState(event?.location || '')
   const [notes, setNotes] = useState(event?.notes || '')
   const [allGroups, setAllGroups] = useState(event ? event.all_groups : false)
-  const [groupIds, setGroupIds] = useState<number[]>(event?.group_ids || [])
+  const [groupIds, setGroupIds] = useState<number[]>(event?.group_ids || defaultGroupIds || [])
   const [recurring, setRecurring] = useState(
     event ? !!event.recurrence_weekdays?.length : (defaultType || 'competition') === 'training'
   )

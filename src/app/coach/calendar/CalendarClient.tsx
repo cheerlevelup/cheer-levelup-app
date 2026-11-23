@@ -4,9 +4,12 @@
 // Wydarzenia przypisane do grup + cykliczne treningi drużyn + widżety odliczania.
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
+import GroupHero from '@/components/coach/GroupHero'
+import { groupTabs } from '@/components/coach/groupTabs'
 import { ChevronLeft, ChevronRight, Plus, MapPin, Clock, Users, Repeat, Pencil, Ban, RotateCcw } from 'lucide-react'
 import { SetPageMeta } from '@/components/coach/PageMetaContext'
-import { Card, Chip, Button, Modal } from '@/components/coach/ui'
+import { Card, Chip, Button, Modal, TabsNav } from '@/components/coach/ui'
 import CountdownPanel from '@/components/coach/calendar/CountdownPanel'
 import EventModal from '@/components/coach/calendar/EventModal'
 import { createClient } from '@/utils/supabase/client'
@@ -19,6 +22,7 @@ import {
   MONTHS,
   Occurrence,
   WEEKDAYS_SHORT,
+  countdownGroupIds,
   eventAppliesToGroup,
   eventTypeInfo,
   expandOccurrences,
@@ -45,9 +49,13 @@ interface Props {
   initialEvents: CalEvent[]
   initialCountdowns: CalCountdown[]
   loadError: string | null
+  // Kalendarz drużyny (zakładka w profilu grupy): te same dane co kalendarz ogólny,
+  // zawężone do jednej grupy; nowe wydarzenia domyślnie przypisane do niej.
+  scopeGroup?: { group: { id: number; name: string } & Record<string, unknown>; athletesCount: number }
 }
 
-export default function CalendarClient({ groups, initialEvents, initialCountdowns, loadError }: Props) {
+export default function CalendarClient({ groups, initialEvents, initialCountdowns, loadError, scopeGroup }: Props) {
+  const scopeId = scopeGroup ? Number(scopeGroup.group.id) : null
   const router = useRouter()
   const today = todayISO()
   const [events, setEvents] = useState<CalEvent[]>(initialEvents)
@@ -58,7 +66,8 @@ export default function CalendarClient({ groups, initialEvents, initialCountdown
     return { year: d.getFullYear(), month: d.getMonth() }
   })
   const [selectedDate, setSelectedDate] = useState(today)
-  const [groupFilter, setGroupFilter] = useState<number | 'all'>('all')
+  const [groupFilterState, setGroupFilter] = useState<number | 'all'>('all')
+  const groupFilter: number | 'all' = scopeId ?? groupFilterState
   const [showTrainings, setShowTrainings] = useState(true)
   const [editor, setEditor] = useState<{ event: CalEvent | null; date: string; type?: EventType } | null>(null)
   const [detail, setDetail] = useState<Occurrence | null>(null)
@@ -145,10 +154,33 @@ export default function CalendarClient({ groups, initialEvents, initialCountdown
 
   const selectedOcc = occByDate.get(selectedDate) || []
 
+  // W kalendarzu drużyny: tylko odliczania obejmujące tę grupę (zmiany scalane z resztą)
+  const shownCountdowns = scopeId === null ? countdowns : countdowns.filter((c) => {
+    const ev = events.find((e) => e.id === c.event_id)
+    return countdownGroupIds(c, ev, groups).includes(scopeId)
+  })
+  function handleCountdownsChange(next: CalCountdown[]) {
+    if (scopeId === null) { setCountdowns(next); return }
+    const shownIds = new Set(shownCountdowns.map((c) => c.id))
+    setCountdowns((cur) => [...cur.filter((c) => !shownIds.has(c.id)), ...next])
+  }
+  const defaultGroupIds = scopeId !== null ? [scopeId] : undefined
+
   return (
     <>
-      <SetPageMeta title="Kalendarz" />
+      {scopeGroup
+        ? <SetPageMeta title="Kalendarz" backHref={`/coach/groups/${scopeId}`} backLabel={scopeGroup.group.name} />
+        : <SetPageMeta title="Kalendarz" />}
       <div className="coach-content">
+        {scopeGroup && (
+          <>
+            <GroupHero group={scopeGroup.group as any} athletesCount={scopeGroup.athletesCount} />
+            <TabsNav items={groupTabs(scopeId!)} />
+            <div className="coach-sub" style={{ margin: '-4px 0 4px' }}>
+              To ten sam kalendarz co <Link href="/coach/calendar">Kalendarz sezonu</Link> — widać tu tylko wydarzenia tej drużyny, a zmiany zapisują się w obu miejscach.
+            </div>
+          </>
+        )}
         {loadError && (
           <Card>
             <div className="coach-empty-state">
@@ -163,8 +195,8 @@ export default function CalendarClient({ groups, initialEvents, initialCountdown
         <CountdownPanel
           events={events}
           groups={groups}
-          countdowns={countdowns}
-          onCountdownsChange={setCountdowns}
+          countdowns={shownCountdowns}
+          onCountdownsChange={handleCountdownsChange}
         />
 
         <Card>
@@ -193,12 +225,14 @@ export default function CalendarClient({ groups, initialEvents, initialCountdown
           </div>
 
           <div className="coach-cal-filters">
-            <div className="coach-chip-tabs">
-              <Chip active={groupFilter === 'all'} onClick={() => setGroupFilter('all')}>Wszystkie grupy</Chip>
-              {groups.map((g) => (
-                <Chip key={g.id} active={groupFilter === g.id} onClick={() => setGroupFilter(g.id)}>{g.name}</Chip>
-              ))}
-            </div>
+            {scopeId === null ? (
+              <div className="coach-chip-tabs">
+                <Chip active={groupFilter === 'all'} onClick={() => setGroupFilter('all')}>Wszystkie grupy</Chip>
+                {groups.map((g) => (
+                  <Chip key={g.id} active={groupFilter === g.id} onClick={() => setGroupFilter(g.id)}>{g.name}</Chip>
+                ))}
+              </div>
+            ) : <div />}
             <label className="coach-cal-check">
               <input type="checkbox" checked={showTrainings} onChange={(e) => setShowTrainings(e.target.checked)} />
               Pokaż treningi
@@ -275,6 +309,7 @@ export default function CalendarClient({ groups, initialEvents, initialCountdown
           defaultDate={editor.date}
           defaultType={editor.type}
           groups={groups}
+          defaultGroupIds={defaultGroupIds}
           onClose={() => setEditor(null)}
           onSaved={handleSaved}
           onDeleted={handleDeleted}
