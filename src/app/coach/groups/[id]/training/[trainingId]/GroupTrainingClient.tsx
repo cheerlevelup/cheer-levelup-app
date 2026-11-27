@@ -2035,7 +2035,7 @@ export default function GroupTrainingClient({ group, training, athletes, initial
               </Button>
             )}
 
-              <div ref={boardWrapRef} className="coach-attendance-grid-wrap" style={{ background: '#ffffff', overflow: 'auto', flex: '1 1 auto', minHeight: 260, maxHeight: 'calc(100dvh - 96px)', boxShadow: 'var(--shadow)' }}>
+              <div ref={boardWrapRef} className="coach-attendance-grid-wrap" style={{ background: '#ffffff', overflow: 'auto', flex: '1 1 auto', minHeight: 260, maxHeight: 'calc(100dvh - 64px)', boxShadow: 'var(--shadow)' }}>
                 <table className="gt-table">
                   <thead>
                     {/* Wiersz bloków: „Blok A" nad ćwiczeniami bloku, zwinięty blok = wąski pasek */}
