@@ -769,6 +769,18 @@ export default function GroupTrainingClient({ group, training, athletes, initial
   // Ostatnio zapisane nazwy — do wykrycia zmiany nazwy przy zapisie
   const savedNames = useRef<Map<number, string>>(new Map(initialExercises.map(e => [e.id, e.name || ''])))
   const boardWrapRef = useRef<HTMLDivElement>(null)
+  // Wysokość tabeli = cała widoczna wysokość obszaru strony (pod górnym paskiem),
+  // żeby nagłówek z ćwiczeniami był przyklejony, a przyciski zostały pod tabelą
+  const [boardMaxH, setBoardMaxH] = useState<number | null>(null)
+  useEffect(() => {
+    const scroller = boardWrapRef.current?.closest('.coach-content-scroll') as HTMLElement | null
+    if (!scroller) return
+    const update = () => setBoardMaxH(Math.max(260, scroller.clientHeight - 12))
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(scroller)
+    return () => ro.disconnect()
+  }, [athletes.length])
   // Najnowsze serie per komórka — chroni przed zgubieniem ciężaru przy szybkim
   // przechodzeniu między polami (zapis async może nie zdążyć przed kolejnym blur)
   const latestSetsRef = useRef<Map<string, SetRow[]>>(new Map())
@@ -2035,7 +2047,7 @@ export default function GroupTrainingClient({ group, training, athletes, initial
               </Button>
             )}
 
-              <div ref={boardWrapRef} className="coach-attendance-grid-wrap" style={{ background: '#ffffff', overflow: 'auto', flex: '1 1 auto', minHeight: 260, maxHeight: 'calc(100dvh - 64px)', boxShadow: 'var(--shadow)' }}>
+              <div ref={boardWrapRef} className="coach-attendance-grid-wrap" style={{ background: '#ffffff', overflow: 'auto', flex: '1 1 auto', minHeight: 260, maxHeight: boardMaxH ?? 'calc(100dvh - 64px)', boxShadow: 'var(--shadow)' }}>
                 <table className="gt-table">
                   <thead>
                     {/* Wiersz bloków: „Blok A" nad ćwiczeniami bloku, zwinięty blok = wąski pasek */}
