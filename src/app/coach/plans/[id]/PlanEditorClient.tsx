@@ -298,7 +298,9 @@ function ExerciseEditForm({
   const [iso, setIso] = useState(exercise.iso || false)
   const [isoType, setIsoType] = useState<'PIMA' | 'HIMA'>(exercise.iso_type || 'PIMA')
   const [ecc, setEcc] = useState(!exercise.iso && !!exercise.ecc)
-  const [workSets, setWorkSets] = useState<WorkSet[]>(() => normalizeWorkSets(exercise))
+  // ISO zapisane z czasem w kolumnie powtórzeń (30'') — przenosimy go do „Czas (s)”
+  const [workSets, setWorkSets] = useState<WorkSet[]>(() => normalizeWorkSets(exercise).map(w =>
+    exercise.iso && !(w.seconds || '').trim() && isTimeVal(w.reps) ? { ...w, seconds: stripTime(w.reps), reps: '' } : w))
   const [comment, setComment] = useState(exercise.coach_comment || '')
   const [isWarmup, setIsWarmup] = useState(exercise.is_warmup || false)
   const [warmupSets, setWarmupSets] = useState<WarmupSet[]>(normalizeWarmupSets(exercise.warmup_sets))
@@ -338,6 +340,27 @@ function ExerciseEditForm({
 
   function updateIndiv(athleteId: number, field: keyof IndivRow, value: string) {
     setIndiv(prev => ({ ...prev, [athleteId]: { ...EMPTY_INDIV, ...prev[athleteId], [field]: value } }))
+  }
+
+  // Zmiana typu ćwiczenia. Czas wpisany w kolumnę powtórzeń (np. 30'') przy przejściu na ISO
+  // trafia do kolumny „Czas (s)”, a przy powrocie z ISO wraca jako czas serii.
+  function selectType(next: 'std' | 'iso' | 'ecc') {
+    if (next === 'iso' && !iso) {
+      setWorkSets(prev => prev.map(w => {
+        const r = w.reps?.trim() || ''
+        if (!(w.seconds || '').trim() && r && (timeMode || isTimeVal(r))) return { ...w, seconds: stripTime(r), reps: '' }
+        return w
+      }))
+      setTimeMode(false)
+    } else if (next !== 'iso' && iso) {
+      const moved = workSets.some(w => (w.seconds || '').trim() && !(w.reps || '').trim())
+      if (moved && next === 'std') {
+        setWorkSets(prev => prev.map(w => (w.seconds || '').trim() && !(w.reps || '').trim() ? { ...w, reps: toTime(w.seconds || ''), seconds: '', tempo: '' } : w))
+        setTimeMode(true)
+      }
+    }
+    setIso(next === 'iso')
+    setEcc(next === 'ecc')
   }
 
   function switchTimeMode(on: boolean) {
@@ -634,9 +657,9 @@ function ExerciseEditForm({
           <div>
             <span className="exf-label">Typ</span>
             <div className="exf-seg">
-              <button type="button" className={!iso && !ecc ? 'on' : ''} onClick={() => { setIso(false); setEcc(false) }}>Standardowe</button>
-              <button type="button" className={iso ? 'on' : ''} onClick={() => { setIso(true); setEcc(false) }}>Izometryczne (ISO)</button>
-              <button type="button" className={ecc ? 'on' : ''} onClick={() => { setEcc(true); setIso(false) }}>Ekscentryczne</button>
+              <button type="button" className={!iso && !ecc ? 'on' : ''} onClick={() => selectType('std')}>Standardowe</button>
+              <button type="button" className={iso ? 'on' : ''} onClick={() => selectType('iso')}>Izometryczne (ISO)</button>
+              <button type="button" className={ecc ? 'on' : ''} onClick={() => selectType('ecc')}>Ekscentryczne</button>
             </div>
           </div>
           {iso && (
