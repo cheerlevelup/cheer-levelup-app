@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import { SetPageMeta } from '@/components/coach/PageMetaContext'
 import { Button, Field, FieldGrid, Modal } from '@/components/coach/ui'
+import { useExerciseCatalog, linkAfterRename, ExerciseCatalogDatalist, EXERCISE_CATALOG_LIST_ID } from '@/lib/exerciseCatalog'
 
 // Styl pól spoza <Field> (np. <select> obok przełącznika trybu) — dopasowany
 // 1:1 do .coach-field input/select z coach-theme.css.
@@ -27,13 +28,15 @@ function ExerciseEditModal({ ex, athleteId, athleteName, existingOverride, exerc
   onClose: () => void
 }) {
   const supabase = createClient()
-  const [mode, setMode] = useState<'same' | 'library' | 'custom'>(
-    existingOverride?.exercise_code_override ? 'custom'
-      : existingOverride?.exercise_id_override ? 'library'
-      : 'same'
+  const catalog = useExerciseCatalog()
+  // Zamiana nazwy: wpisywana z podpowiedziami z katalogu ćwiczeń (dawna „biblioteka” nie jest już używana —
+  // stara zamiana z biblioteki pokazuje się jako wpisana nazwa).
+  const libOverrideName: string | null = existingOverride?.exercise_id_override
+    ? exerciseLibrary.find((l: any) => l.id === existingOverride.exercise_id_override)?.name || null : null
+  const [mode, setMode] = useState<'same' | 'custom'>(
+    existingOverride?.exercise_code_override || libOverrideName ? 'custom' : 'same'
   )
-  const [libId, setLibId] = useState(existingOverride?.exercise_id_override?.toString() || '')
-  const [customName, setCustomName] = useState(existingOverride?.exercise_code_override || ex.exercise_code || ex.exercise?.name || '')
+  const [customName, setCustomName] = useState(existingOverride?.exercise_code_override || (libOverrideName ? fmt(libOverrideName) : '') || ex.exercise_code || (ex.exercise?.name ? fmt(ex.exercise.name) : ''))
   const [sets, setSets] = useState(existingOverride?.sets_override?.toString() || ex.sets?.toString() || '3')
   const [reps, setReps] = useState(existingOverride?.reps_override || ex.reps || '')
   const [weight, setWeight] = useState(existingOverride?.weight_override?.toString() || ex.weight_kg?.toString() || '')
@@ -78,7 +81,7 @@ function ExerciseEditModal({ ex, athleteId, athleteName, existingOverride, exerc
       coach_note_override: note || null,
       is_substitution: mode !== 'same',
       skip: false,
-      exercise_id_override: mode === 'library' && libId ? parseInt(libId) : null,
+      exercise_id_override: null,
       exercise_code_override: mode === 'custom' && customName.trim() ? customName.trim() : null,
       exercise_url_override: videoUrl.trim() || null,
       warmup_sets_override: cleanWarmup.length > 0 ? cleanWarmup : null,
@@ -121,10 +124,7 @@ function ExerciseEditModal({ ex, athleteId, athleteName, existingOverride, exerc
       }
 
       // Wzbogać override o nazwę z biblioteki
-      const resolvedLibEx = mode === 'library' && libId
-        ? exerciseLibrary.find(l => l.id === parseInt(libId))
-        : null
-      const enriched = { ...result, exercise_override: resolvedLibEx || null }
+      const enriched = { ...result, exercise_override: null }
       onSave(enriched)
 
       // Jeśli "zachowaj dla kolejnych treningów" — znajdź to samo ćwiczenie
@@ -158,7 +158,7 @@ function ExerciseEditModal({ ex, athleteId, athleteName, existingOverride, exerc
               sibResult = await supabase.from('athlete_exercise_overrides').upsert({ ...basicSib }, { onConflict: 'athlete_id,block_exercise_id' }).select().single()
             }
             const { data: sd } = sibResult
-            if (sd) siblings.push({ exerciseId: bex.id, override: { ...sd, exercise_override: resolvedLibEx || null } })
+            if (sd) siblings.push({ exerciseId: bex.id, override: { ...sd, exercise_override: null } })
           }
         }
         onSaveAll(srcId || null, srcCode || null, siblings)
@@ -193,7 +193,7 @@ function ExerciseEditModal({ ex, athleteId, athleteName, existingOverride, exerc
           {existingOverride && (
             <Button variant="ghost" onClick={handleDeleteOverride} disabled={saving} style={{ color: '#c23b3b', borderColor: '#f0b3b3' }}>Usuń mod.</Button>
           )}
-          <Button variant="dark" onClick={handleSave} disabled={saving || (mode === 'library' && !libId) || (mode === 'custom' && !customName.trim())}>
+          <Button variant="dark" onClick={handleSave} disabled={saving || (mode === 'custom' && !customName.trim())}>
             {saving ? 'Zapisuję...' : wholePlan ? 'Zapisz dla kolejnych treningów ✓' : 'Zapisz zmiany ✓'}
           </Button>
         </>
@@ -211,7 +211,7 @@ function ExerciseEditModal({ ex, athleteId, athleteName, existingOverride, exerc
         <div>
           <div style={{ fontSize: 10.5, color: 'var(--muted-light)', textTransform: 'uppercase', letterSpacing: '.04em', fontWeight: 700, marginBottom: 8, fontFamily: 'var(--font-inter),sans-serif' }}>Ćwiczenie</div>
           <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
-            {[{ k: 'same', l: 'Bez zmiany nazwy' }, { k: 'library', l: 'Z biblioteki' }, { k: 'custom', l: 'Wpisz nazwę' }].map(o => (
+            {[{ k: 'same', l: 'Bez zmiany nazwy' }, { k: 'custom', l: 'Zamień ćwiczenie' }].map(o => (
               <button key={o.k} onClick={() => setMode(o.k as any)}
                 style={{ flex: 1, padding: '8px 6px', border: `1px solid ${mode === o.k ? 'var(--gold)' : 'var(--border)'}`, borderRadius: 8, background: mode === o.k ? 'var(--navy-900)' : 'var(--bg)', color: mode === o.k ? 'var(--gold)' : 'var(--muted)', fontWeight: mode === o.k ? 700 : 500, fontSize: 11.5, cursor: 'pointer', fontFamily: 'var(--font-inter),sans-serif' }}>
                 {o.l}
@@ -221,15 +221,15 @@ function ExerciseEditModal({ ex, athleteId, athleteName, existingOverride, exerc
           {mode === 'same' && (
             <div style={{ padding: 12, background: 'var(--bg)', borderRadius: 10, fontSize: 13, color: 'var(--ink)', fontWeight: 700 }}>{originalName}</div>
           )}
-          {mode === 'library' && (
-            <select value={libId} onChange={e => setLibId(e.target.value)} style={fieldInputStyle}>
-              <option value="">Wybierz ćwiczenie...</option>
-              {exerciseLibrary.map((e: any) => <option key={e.id} value={e.id}>{fmt(e.name)}{e.category ? ` (${e.category})` : ''}</option>)}
-            </select>
-          )}
           {mode === 'custom' && (
-            <input type="text" value={customName} onChange={e => setCustomName(e.target.value)}
-              placeholder="Wpisz dowolną nazwę ćwiczenia..." style={fieldInputStyle} />
+            <>
+              <ExerciseCatalogDatalist items={catalog.items} />
+              <input type="text" list={EXERCISE_CATALOG_LIST_ID} value={customName} onChange={e => {
+                const l = linkAfterRename(catalog.linkFor, customName, e.target.value, videoUrl.trim() || null)
+                if (l !== undefined) setVideoUrl(l || '')
+                setCustomName(e.target.value)
+              }} placeholder="Zacznij pisać — podpowiedzi z katalogu ćwiczeń" style={fieldInputStyle} />
+            </>
           )}
         </div>
 
@@ -396,8 +396,7 @@ function AddExerciseModal({ blockId, athleteId, exerciseLibrary, existingCount, 
   existingCount: number; onSave: (ex: any) => void; onClose: () => void
 }) {
   const supabase = createClient()
-  const [mode, setMode] = useState<'library' | 'custom'>('library')
-  const [exerciseId, setExerciseId] = useState('')
+  const catalog = useExerciseCatalog()
   const [exerciseCode, setExerciseCode] = useState('')
   const [sets, setSets] = useState('3')
   const [reps, setReps] = useState('')
@@ -408,15 +407,15 @@ function AddExerciseModal({ blockId, athleteId, exerciseLibrary, existingCount, 
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
-  const canSave = mode === 'library' ? !!exerciseId : exerciseCode.trim().length > 0
+  const canSave = exerciseCode.trim().length > 0
 
   async function handleSave() {
     if (!canSave) return
     setSaving(true); setError('')
     const payload = {
       athlete_id: athleteId, block_id: blockId,
-      exercise_id: mode === 'library' && exerciseId ? parseInt(exerciseId) : null,
-      exercise_code: mode === 'custom' ? exerciseCode.trim() : null,
+      exercise_id: null,
+      exercise_code: exerciseCode.trim().replace(/\s+/g, ' '),
       exercise_order: existingCount + 100,
       sets: parseInt(sets) || 3, reps: reps || null,
       weight_kg: weight ? parseFloat(weight) : null, tempo: tempo || null,
@@ -442,22 +441,11 @@ function AddExerciseModal({ blockId, athleteId, exerciseLibrary, existingCount, 
         </>
       }
     >
-      <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
-        {[{ k: 'library', l: 'Z biblioteki' }, { k: 'custom', l: 'Własna nazwa' }].map(o => (
-          <button key={o.k} onClick={() => setMode(o.k as any)}
-            style={{ flex: 1, padding: 9, border: `1px solid ${mode === o.k ? 'var(--gold)' : 'var(--border)'}`, borderRadius: 8, background: mode === o.k ? 'var(--navy-900)' : 'var(--bg)', color: mode === o.k ? 'var(--gold)' : 'var(--muted)', fontWeight: mode === o.k ? 700 : 500, fontSize: 12.5, cursor: 'pointer', fontFamily: 'var(--font-inter),sans-serif' }}>
-            {o.l}
-          </button>
-        ))}
-      </div>
       <div style={{ marginBottom: 14 }}>
-        {mode === 'library'
-          ? <select value={exerciseId} onChange={e => setExerciseId(e.target.value)} style={fieldInputStyle}>
-              <option value="">Wybierz ćwiczenie...</option>
-              {exerciseLibrary.map((e: any) => <option key={e.id} value={e.id}>{fmt(e.name)}{e.category ? ` (${e.category})` : ''}</option>)}
-            </select>
-          : <input type="text" value={exerciseCode} onChange={e => setExerciseCode(e.target.value)} placeholder="np. hip thrust, face pull..." style={fieldInputStyle} />
-        }
+        <ExerciseCatalogDatalist items={catalog.items} />
+        <Field label="Ćwiczenie" full>
+          <input type="text" autoFocus list={EXERCISE_CATALOG_LIST_ID} value={exerciseCode} onChange={e => setExerciseCode(e.target.value)} placeholder="Zacznij pisać — podpowiedzi z katalogu ćwiczeń" />
+        </Field>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 14 }}>
         <Field label="Serie"><input type="number" value={sets} onChange={e => setSets(e.target.value)} /></Field>

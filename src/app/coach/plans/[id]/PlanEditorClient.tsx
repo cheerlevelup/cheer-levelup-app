@@ -287,8 +287,11 @@ function ExerciseEditForm({
   onDelete: () => void
   onClose: () => void
 }) {
-  const [exerciseId, setExerciseId] = useState<string>(exercise.exercise_id?.toString() || '')
-  const [exerciseCode, setExerciseCode] = useState(exercise.exercise_code || '')
+  // Nazwa ćwiczenia wpisywana z podpowiedziami z katalogu. Starsze ćwiczenia powiązane
+  // z dawną biblioteką (exercise_id) zachowują powiązanie, dopóki nazwa się nie zmieni.
+  const libraryName = exercise.exercise_id ? (exercise.exercise?.name || exercises.find(x => x.id === exercise.exercise_id)?.name || '') : ''
+  const [exerciseCode, setExerciseCode] = useState(exercise.exercise_code || (libraryName ? formatExerciseName(libraryName) : ''))
+  const keepLibrary = !!exercise.exercise_id && !!libraryName && exerciseCode.trim() === formatExerciseName(libraryName)
   const [iso, setIso] = useState(exercise.iso || false)
   const [isoType, setIsoType] = useState<'PIMA' | 'HIMA'>(exercise.iso_type || 'PIMA')
   const [ecc, setEcc] = useState(!exercise.iso && !!exercise.ecc)
@@ -297,7 +300,6 @@ function ExerciseEditForm({
   const [isWarmup, setIsWarmup] = useState(exercise.is_warmup || false)
   const [warmupSets, setWarmupSets] = useState<WarmupSet[]>(normalizeWarmupSets(exercise.warmup_sets))
   const [exerciseUrl, setExerciseUrl] = useState(exercise.exercise_url || '')
-  const [useCustomName, setUseCustomName] = useState(!exercise.exercise_id)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   // powtórzenia albo czas (s) — wykryte z zapisanych serii (30'' = czas)
@@ -365,7 +367,7 @@ function ExerciseEditForm({
     return error ? error.message : null
   }
   const isNew = !exercise.id
-  const canSave = useCustomName ? exerciseCode.trim().length > 0 : exerciseId.length > 0
+  const canSave = exerciseCode.trim().length > 0
 
   const workSetInputRefs = useRef<Record<string, HTMLInputElement | null>>({})
   function focusWorkSetCell(rowIndex: number, colIndex: number) {
@@ -396,8 +398,8 @@ function ExerciseEditForm({
     const first = cleanSets[0]
     const payload = {
       block_id: exercise.block_id,
-      exercise_id: !useCustomName && exerciseId ? parseInt(exerciseId) : null,
-      exercise_code: useCustomName ? exerciseCode.trim() : null,
+      exercise_id: keepLibrary ? exercise.exercise_id! : null,
+      exercise_code: keepLibrary ? null : exerciseCode.trim().replace(/\s+/g, ' '),
       exercise_order: exercise.exercise_order,
       iso,
       iso_type: iso ? isoType : null,
@@ -481,9 +483,7 @@ function ExerciseEditForm({
           ...exercise,
           ...payload,
           id: exercise.id,
-          exercise: !useCustomName && exerciseId
-            ? exercises.find(item => item.id === parseInt(exerciseId)) || exercise.exercise || null
-            : null,
+          exercise: keepLibrary ? exercise.exercise || exercises.find(item => item.id === exercise.exercise_id) || null : null,
         }
       : null
     const savedExercise = returnedExercise || fallbackExercise
@@ -569,34 +569,16 @@ function ExerciseEditForm({
 
   return (
     <div className="exf">
-      {/* nazwa: z biblioteki albo własna */}
+      {/* nazwa — podpowiedzi z katalogu ćwiczeń (link do filmiku dodaje się sam) */}
       <section className="exf-sec">
         <div className="exf-head">
           <span className="exf-label">Ćwiczenie</span>
-          <div className="exf-seg exf-seg-sm">
-            <button type="button" className={!useCustomName ? 'on' : ''} onClick={() => setUseCustomName(false)}>Z biblioteki</button>
-            <button type="button" className={useCustomName ? 'on' : ''} onClick={() => setUseCustomName(true)}>Własna nazwa</button>
-          </div>
         </div>
-        {!useCustomName ? (
-          <select className="exf-input exf-input-lg" value={exerciseId} onChange={e => {
-            const nameOf = (id: string) => exercises.find(x => x.id.toString() === id)?.name || ''
-            const l = linkAfterRename(linkFor, nameOf(exerciseId), nameOf(e.target.value), exerciseUrl.trim() || null)
-            if (l !== undefined) setExerciseUrl(l || '')
-            setExerciseId(e.target.value)
-          }}>
-            <option value="">Wybierz ćwiczenie</option>
-            {exercises.map(ex => (
-              <option key={ex.id} value={ex.id}>{formatExerciseName(ex.name)}{ex.category ? ` (${ex.category})` : ''}</option>
-            ))}
-          </select>
-        ) : (
-          <input className="exf-input exf-input-lg" list={EXERCISE_CATALOG_LIST_ID} value={exerciseCode} onChange={e => {
-            const l = linkAfterRename(linkFor, exerciseCode, e.target.value, exerciseUrl.trim() || null)
-            if (l !== undefined) setExerciseUrl(l || '')
-            setExerciseCode(e.target.value)
-          }} placeholder="np. rdl, tgu, chest press" />
-        )}
+        <input className="exf-input exf-input-lg" list={EXERCISE_CATALOG_LIST_ID} value={exerciseCode} autoFocus={isNew} onChange={e => {
+          const l = linkAfterRename(linkFor, exerciseCode, e.target.value, exerciseUrl.trim() || null)
+          if (l !== undefined) setExerciseUrl(l || '')
+          setExerciseCode(e.target.value)
+        }} placeholder="Zacznij pisać — podpowiedzi z katalogu ćwiczeń" />
       </section>
 
       {/* typ ćwiczenia (+ wariant ISO w tym samym wierszu) */}
