@@ -775,7 +775,7 @@ export default function PlanTableView(props: Props) {
                                                 title={`Kto robi ${labels.get(ex)}: ${names.map(a => a.full_name).join(', ') || 'nikt'} — kliknij, by zmienić przydział`}
                                                 style={{ flexShrink: 0, border: `1px solid ${count ? '#7c3aed' : '#c23b3b'}`, background: count ? '#f3ecfd' : '#FDEDED', color: count ? '#7c3aed' : '#c23b3b', fontFamily: 'var(--font-inter),sans-serif', fontSize: 9, fontWeight: 700, borderRadius: 4, padding: '1px 5px', cursor: 'pointer' }}
                                               >
-                                                👥 {count}{ex.variant_of == null ? ' (reszta)' : ''}
+                                                👥 {count}
                                               </button>
                                             )
                                           })()}

@@ -1016,7 +1016,7 @@ export default function DayFillClient({ group, plan, day, dayNav, blocks, athlet
                           {presc}
                           {warmups.length > 0 && <span style={{ color: '#c07f1e' }}> · +{warmups.length}R</span>}
                           {ex.is_individual && <span style={{ color: '#0e7490' }}> · indyw.</span>}
-                          {col.variant && <span style={{ color: '#7c3aed' }}> · 👥 {who.length}{col.variant === 'base' ? ' (reszta)' : ''}</span>}
+                          {col.variant && <span style={{ color: '#7c3aed' }}> · 👥 {who.length}</span>}
                           {ex.coach_comment && <span style={{ color: 'var(--muted-light)', fontWeight: 600 }}> · 💬</span>}
                         </div>
                       </th>
