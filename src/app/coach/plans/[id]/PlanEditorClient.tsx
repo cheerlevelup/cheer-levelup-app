@@ -283,10 +283,13 @@ function ExerciseEditForm({
   exercises: ExerciseLibraryItem[]
   athletes: { id: number; full_name: string }[]
   linkFor: (name: string | null | undefined) => string | null
-  onSave: (data: BlockExercise) => void
+  onSave: (data: BlockExercise, variants?: BlockExercise[]) => void
   onDelete: () => void
   onClose: () => void
 }) {
+  // „albo” — przy dodawaniu nowego ćwiczenia można od razu dopisać warianty (1b, 1c…)
+  const canAddVariants = !exercise.id && exercise.variant_of == null
+  const [variantNames, setVariantNames] = useState<string[]>([])
   // Nazwa ćwiczenia wpisywana z podpowiedziami z katalogu. Starsze ćwiczenia powiązane
   // z dawną biblioteką (exercise_id) zachowują powiązanie, dopóki nazwa się nie zmieni.
   const libraryName = exercise.exercise_id ? (exercise.exercise?.name || exercises.find(x => x.id === exercise.exercise_id)?.name || '') : ''
@@ -495,6 +498,30 @@ function ExerciseEditForm({
       const err = await saveIndividual(savedExercise.id as number)
       if (err) { onSave(savedExercise as BlockExercise); setSaveError(`Ćwiczenie zapisane, ale nie udało się zapisać parametrów zawodniczek: ${err}`); return }
     }
+    // warianty „albo” — te same parametry, inna nazwa; przydział zawodniczek wybiera się zaraz po zapisie
+    const names = variantNames.map(n => n.trim().replace(/s+/g, ' ')).filter(Boolean)
+    if (canAddVariants && names.length && savedExercise.id) {
+      const { exercise_id: _id, is_individual: _ind, ...base } = payload as typeof payload & { is_individual?: boolean }
+      const rows = names.map(name => ({
+        ...base,
+        exercise_id: null,
+        exercise_code: name,
+        exercise_url: linkFor(name),
+        variant_of: savedExercise.id as number,
+        variant_athlete_ids: [] as number[],
+      }))
+      const { data: vData, error: vErr } = await supabase.from('workout_block_exercises').insert(rows).select('*, exercise:exercises(*)')
+      if (vErr) {
+        onSave(savedExercise as BlockExercise)
+        setSaveError(/variant_of|variant_athlete_ids/.test(vErr.message || '')
+          ? 'Ćwiczenie zapisane. Aby dodawać warianty, uruchom migrację 202610050003.'
+          : `Ćwiczenie zapisane, ale nie udało się dodać wariantu: ${vErr.message}`)
+        return
+      }
+      onSave(savedExercise as BlockExercise, (vData || []) as BlockExercise[])
+      onClose()
+      return
+    }
     onSave(savedExercise as BlockExercise)
     onClose()
   }
@@ -579,6 +606,26 @@ function ExerciseEditForm({
           if (l !== undefined) setExerciseUrl(l || '')
           setExerciseCode(e.target.value)
         }} placeholder="Zacznij pisać — podpowiedzi z katalogu ćwiczeń" />
+        {canAddVariants && variantNames.map((v, i) => (
+          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
+            <span style={{ fontSize: 12, fontWeight: 800, color: '#7c3aed', textTransform: 'uppercase', letterSpacing: '.04em', minWidth: 34 }}>albo</span>
+            <input className="exf-input" list={EXERCISE_CATALOG_LIST_ID} value={v} autoFocus
+              onChange={e => setVariantNames(prev => prev.map((x, j) => j === i ? e.target.value : x))}
+              placeholder={`Wariant ${String.fromCharCode(98 + i)} — np. lżejsza wersja ćwiczenia`} style={{ flex: 1 }} />
+            <button type="button" className="exf-x" title="Usuń wariant" onClick={() => setVariantNames(prev => prev.filter((_, j) => j !== i))}
+              style={{ border: 'none', background: 'none', color: 'var(--muted)', cursor: 'pointer', fontSize: 18, lineHeight: 1, padding: 4 }}>×</button>
+          </div>
+        ))}
+        {canAddVariants && (
+          <button type="button" className="exf-add" onClick={() => setVariantNames(prev => [...prev, ''])}>
+            + Dodaj wariant (zawodniczki robią to <b>albo</b> inne ćwiczenie)
+          </button>
+        )}
+        {canAddVariants && variantNames.length > 0 && (
+          <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 6 }}>
+            Warianty dostaną te same serie i parametry. Po zapisie wybierzesz, która zawodniczka robi który wariant.
+          </div>
+        )}
       </section>
 
       {/* typ ćwiczenia (+ wariant ISO w tym samym wierszu) */}
@@ -1657,8 +1704,11 @@ export default function PlanEditorClient({ plan, athletes = [], athletesFromPool
                 return athletes.filter(a => !taken.has(a.id))
               })()}
               linkFor={catalog.linkFor}
-              onSave={saved => {
+              onSave={(saved, variants) => {
                 handleExerciseSave(editingExercise.block_id, saved)
+                for (const v of variants || []) handleExerciseSave(editingExercise.block_id, v)
+                // dodane od razu warianty „albo” — wybór, kto robi który
+                if (variants?.length && saved.id) setAssignSlot({ blockId: editingExercise.block_id, baseId: saved.id })
                 // nowy wariant — od razu wybór, kto go robi
                 if (!editingExercise.id && saved.variant_of != null) setAssignSlot({ blockId: editingExercise.block_id, baseId: saved.variant_of })
                 setEditingExercise(null)
