@@ -30,10 +30,18 @@ export default async function ExerciseCatalogPage() {
   if (error || !user) redirect('/login')
   if (user.email !== 'cheerlevelup@gmail.com') redirect('/athlete')
 
-  const { data: catalog, error: catalogError } = await supabase
+  let { data: catalog, error: catalogError } = await supabase
     .from('exercise_catalog')
-    .select('id, name, link_url')
+    .select('id, name, link_url, tags')
     .order('name', { ascending: true })
+  // Kolumna tags pojawia się po migracji 202612120001 — do tego czasu bez tagów.
+  let missingTags = false
+  if (catalogError && /tags/.test(catalogError.message)) {
+    missingTags = true
+    const res = await supabase.from('exercise_catalog').select('id, name, link_url').order('name', { ascending: true })
+    catalog = res.data as any
+    catalogError = res.error
+  }
 
   const [trainingRows, planRows] = await Promise.all([
     fetchAll<{ name: string | null }>((a, b) =>
@@ -54,11 +62,12 @@ export default async function ExerciseCatalogPage() {
     id: c.id as number,
     name: c.name as string,
     link_url: (c.link_url as string | null) ?? null,
+    tags: ((c as any).tags as string[] | null) || [],
     trainingUses: trainingUses[key(c.name)] || 0,
     planUses: planUses[key(c.name)] || 0,
   }))
 
   const missingTable = !!catalogError && /exercise_catalog/.test(catalogError.message)
 
-  return <ExerciseCatalogClient initialItems={items} missingTable={missingTable} />
+  return <ExerciseCatalogClient initialItems={items} missingTable={missingTable} missingTags={missingTags} />
 }
